@@ -1,8 +1,8 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
-  "novedades": "Mejoras en el micrófono y nuevo botón Enviar diagnóstico para encontrar fallas.",
-  "apk": "ControlTV-1.4.apk",
+  "versionCode": 6,
+  "versionName": "1.5",
+  "novedades": "Se quitaron volumen, silencio y entrada: el control original los manda a la tele por infrarrojo. Mejoras en el micrófono y botón Enviar diagnóstico.",
+  "apk": "ControlTV-1.5.apk",
   "size": 124121,
-  "sha256": "1b756e3009e923f28181e5dc0d32a684df66c65be00da179ca8a79ef24850bad"
+  "sha256": "fda34d61d8ec4c85d1d9e77944d34399f6592ad0499c8de19257d2978cbafbf9"
 }

@@ -18,7 +18,6 @@ public class ProtoTest {
             want(tv, "UP");
             RemoteConnection.Listener l = new RemoteConnection.Listener() {
                 public void onState(RemoteConnection c, RemoteConnection.State s) { ev.add("" + s); }
-                public void onVolume(RemoteConnection c, int v, int m, boolean q) { ev.add("vol " + v + "/" + m + " " + q); }
                 public void onVoiceBegin(RemoteConnection c, int s) { ev.add("voice " + s); }
                 public void onVoiceEnd(RemoteConnection c) { ev.add("voiceEnd"); } };
             RemoteConnection c = new RemoteConnection(id, "127.0.0.1", 16466, l); c.start(); want(ev, "NEEDS_PAIRING"); c.close();
@@ -27,7 +26,7 @@ public class ProtoTest {
             try { pr.finish(bad); throw new AssertionError(); } catch (Pairing.BadCode e) { System.out.println("ok  codigo malo rechazado"); }
             pr.finish(code.toLowerCase()); want(tv, "PAIRED"); pr.close(); new File(dir, "paired").createNewFile();
             c = new RemoteConnection(id, "127.0.0.1", 16466, l); c.start(); c.key(19, 3); // antes de conectar
-            want(tv, "FEATURES 623"); want(ev, "vol 42/100 false"); want(ev, "READY"); want(tv, "KEY 19 3");
+            want(tv, "FEATURES 623"); want(ev, "READY"); want(tv, "KEY 19 3");
             c.key(23, 1); c.key(23, 2); want(tv, "KEY 23 1"); want(tv, "KEY 23 2");
             c.openApp("netflix://"); want(tv, "remote_app_link_launch_request app_link: \"netflix://\"");
             c.text("año ñandú"); want(tv, "remote_ime_batch_edit ime_counter: 7 field_counter: 9");

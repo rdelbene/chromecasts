@@ -43,8 +43,7 @@ final class RemoteView extends View {
     }
 
     private static boolean repeats(int k) {
-        return (k >= RemoteRenderer.UP && k <= RemoteRenderer.RIGHT)
-                || k == RemoteRenderer.VOL_UP || k == RemoteRenderer.VOL_DOWN;
+        return k >= RemoteRenderer.UP && k <= RemoteRenderer.RIGHT;
     }
 
     private static boolean holds(int k) {

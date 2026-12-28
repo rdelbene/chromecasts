@@ -23,7 +23,6 @@ final class RemoteConnection {
     /** Se llama desde hilos internos. */
     interface Listener {
         void onState(RemoteConnection c, State s);
-        void onVolume(RemoteConnection c, int level, int max, boolean muted);
         void onVoiceBegin(RemoteConnection c, int session);
         void onVoiceEnd(RemoteConnection c);
     }
@@ -218,7 +217,6 @@ final class RemoteConnection {
         } else if (m.has(50)) {
             Pb.Reader v = m.msg(50);
             Diag.add("volumen " + v.num(7) + "/" + v.num(6) + (v.num(8) != 0 ? " silenciado" : ""));
-            if (!closed) listener.onVolume(this, v.num(7), v.num(6), v.num(8) != 0);
         }
     }
 

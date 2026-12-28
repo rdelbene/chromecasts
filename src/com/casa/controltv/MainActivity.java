@@ -63,12 +63,6 @@ public final class MainActivity extends Activity
     private boolean updating; // buscando, preguntando o descargando una versión nueva
     private long nextCheck; // reloj monotónico, en ms
 
-    private final Runnable restoreStatus = new Runnable() {
-        @Override public void run() {
-            showState();
-        }
-    };
-
     // ---------- pantalla ----------
 
     @Override protected void onCreate(Bundle saved) {
@@ -241,7 +235,6 @@ public final class MainActivity extends Activity
     }
 
     private void showState() {
-        main.removeCallbacks(restoreStatus);
         int color;
         String text;
         if (store.current() == null) {
@@ -358,17 +351,6 @@ public final class MainActivity extends Activity
         });
     }
 
-    @Override public void onVolume(final RemoteConnection c, final int level, final int max, final boolean muted) {
-        main.post(new Runnable() {
-            @Override public void run() {
-                if (c != conn || state != RemoteConnection.State.READY || voice != null || max <= 0) return;
-                status.setText(muted ? "Silenciado" : "Volumen " + level + " de " + max);
-                main.removeCallbacks(restoreStatus);
-                main.postDelayed(restoreStatus, 1500);
-            }
-        });
-    }
-
     // ---------- teclas ----------
 
     private static int code(int key) {
@@ -380,11 +362,7 @@ public final class MainActivity extends Activity
             case RemoteRenderer.OK: return KeyEvent.KEYCODE_DPAD_CENTER;
             case RemoteRenderer.BACK: return KeyEvent.KEYCODE_BACK;
             case RemoteRenderer.HOME: return KeyEvent.KEYCODE_HOME;
-            case RemoteRenderer.MUTE: return KeyEvent.KEYCODE_VOLUME_MUTE;
             case RemoteRenderer.POWER: return KeyEvent.KEYCODE_POWER;
-            case RemoteRenderer.INPUT: return KeyEvent.KEYCODE_TV_INPUT;
-            case RemoteRenderer.VOL_UP: return KeyEvent.KEYCODE_VOLUME_UP;
-            case RemoteRenderer.VOL_DOWN: return KeyEvent.KEYCODE_VOLUME_DOWN;
             default: return 0;
         }
     }
@@ -406,20 +384,6 @@ public final class MainActivity extends Activity
 
     @Override public void onHoldEnd(int key) {
         send(code(key), RemoteConnection.END_LONG);
-    }
-
-    /** Las teclas de volumen del teléfono manejan el volumen de la tele. */
-    @Override public boolean onKeyDown(int keyCode, KeyEvent e) {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            send(keyCode, RemoteConnection.SHORT);
-            return true;
-        }
-        return super.onKeyDown(keyCode, e);
-    }
-
-    @Override public boolean onKeyUp(int keyCode, KeyEvent e) {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return true;
-        return super.onKeyUp(keyCode, e);
     }
 
     // ---------- voz: mantener apretado, o tocar para empezar y tocar para terminar ----------
