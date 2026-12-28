@@ -15,7 +15,7 @@ Los paquetes de Ubuntu para compilar están al principio de `build.sh`.
 ## Código
 
 En `src/com/casa/controltv`: `RemoteConnection` (teclas, puerto 6466), `Pairing` (vinculación, 6467),
-`Discovery` (búsqueda en la red), `Voice` (micrófono), `RemoteRenderer`/`RemoteView` (control en pantalla),
+`Discovery` y `Lan` (búsqueda en la red), `Voice` (micrófono), `RemoteRenderer`/`RemoteView` (control en pantalla),
 `Update`/`InstallReceiver` (actualizaciones) y `MainActivity`.
 
 Prueba del protocolo contra un Chromecast simulado: `test/run.sh <carpeta androidtvremote2 de pip>`.

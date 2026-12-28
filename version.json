@@ -1,8 +1,8 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1",
-  "novedades": "Ahora la app avisa cuando hay una versión nueva y se actualiza desde acá.",
-  "apk": "ControlTV-1.1.apk",
+  "versionCode": 3,
+  "versionName": "1.2",
+  "novedades": "Mejor búsqueda de la tele aunque estén en bandas distintas (2.4 y 5 GHz), mejor convivencia con VPN, y ahora te dice por qué no conecta.",
+  "apk": "ControlTV-1.2.apk",
   "size": 124121,
-  "sha256": "c858b005bc82b21c50657ab83f95ac1382e16bd85b84ec60685f5173fb56cf43"
+  "sha256": "d3564bac3c2b043fd5b64ef85784c2806704c67cc34cb430d20e6e9585efe824"
 }

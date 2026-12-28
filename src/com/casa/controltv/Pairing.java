@@ -29,6 +29,7 @@ final class Pairing {
         this.id = id;
         raw = new Socket();
         try {
+            Net.preferWifi(raw);
             raw.connect(new InetSocketAddress(host, port), 5000);
             raw.setSoTimeout(10000);
             ssl = (SSLSocket) id.socketFactory().createSocket(raw, host, port, true);

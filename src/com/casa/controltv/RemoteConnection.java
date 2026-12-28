@@ -123,6 +123,7 @@ final class RemoteConnection {
                 notifyState(State.CONNECTING);
                 Socket s = new Socket();
                 raw = s;
+                Net.preferWifi(s);
                 s.setTcpNoDelay(true);
                 s.connect(new InetSocketAddress(host, port), 3000);
                 reached = true;

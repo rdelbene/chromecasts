@@ -46,6 +46,7 @@ public final class MainActivity extends Activity
 
     private Tv.Store store;
     private Discovery discovery;
+    private Lan lan;
     private RemoteView remote;
     private LinearLayout tabs;
     private TextView status;
@@ -73,6 +74,8 @@ public final class MainActivity extends Activity
         super.onCreate(saved);
         store = new Tv.Store(this);
         discovery = new Discovery(this, this);
+        lan = new Lan(this);
+        Net.binder = lan;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -132,7 +135,10 @@ public final class MainActivity extends Activity
     @Override protected void onStart() {
         super.onStart();
         visible = true;
-        if (foundAdapter != null) discovery.start();
+        if (foundAdapter != null) {
+            discovery.start();
+            lan.startScan(this);
+        }
         if (store.current() != null) connect();
         else if (pairing == null) showAdd();
         checkUpdate(false);
@@ -143,6 +149,7 @@ public final class MainActivity extends Activity
         if (voice != null) voice.finish();
         disconnect();
         discovery.stop();
+        lan.stopScan();
         super.onStop();
     }
 
@@ -241,7 +248,7 @@ public final class MainActivity extends Activity
                     break;
                 default:
                     color = RED;
-                    text = "No encuentro el Chromecast. Revisá que el teléfono esté en el WiFi de casa.";
+                    text = offlineReason(store.current());
             }
         }
         if (voice != null) text = "Escuchando…";
@@ -250,6 +257,19 @@ public final class MainActivity extends Activity
         remote.renderer.led = color;
         remote.renderer.listening = voice != null;
         remote.invalidate();
+    }
+
+    private String offlineReason(Tv t) {
+        String ip = lan.wifiIp();
+        if (ip == null) return "Conectá el teléfono al WiFi de casa.";
+        if (lan.vpn()) {
+            return "La VPN no deja llegar a la tele. Excluí Control TV en la app de la VPN o permití la red local.";
+        }
+        if (t.host.indexOf(':') < 0 && !Lan.prefix(ip).equals(Lan.prefix(t.host))) {
+            return "Parecen redes distintas: teléfono " + ip + ", tele " + t.host + ".";
+        }
+        return "La tele (" + t.host + ") no contesta. Si está prendida, puede que el router separe las dos bandas"
+                + " o que le haya cambiado la IP.";
     }
 
     private void onStatusTapped() {
@@ -561,6 +581,7 @@ public final class MainActivity extends Activity
         foundAdapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1);
         discovery.stop();
         discovery.start();
+        lan.startScan(this);
         AlertDialog d = dialog("Buscando Chromecast en tu WiFi…")
                 .setAdapter(foundAdapter, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface x, int i) {
@@ -578,6 +599,7 @@ public final class MainActivity extends Activity
             @Override public void onDismiss(DialogInterface x) {
                 foundAdapter = null;
                 discovery.stop();
+                lan.stopScan();
             }
         });
         d.show();
@@ -585,17 +607,25 @@ public final class MainActivity extends Activity
 
     @Override public void onFound(Tv t) {
         for (Tv s : store.tvs) {
-            if (s.id.equals(t.id) && !s.host.equals(t.host)) { // el router le dio otra IP
+            if (s.id.isEmpty() && s.host.equals(t.host)) { // cargada sin identificador: ya lo sabemos
+                s.id = t.id;
+                store.save();
+            } else if (!t.id.isEmpty() && s.id.equals(t.id) && !s.host.equals(t.host)) { // el router le dio otra IP
                 s.host = t.host;
                 store.save();
                 if (s == store.current() && conn != null) conn.setHost(t.host);
             }
         }
         if (foundAdapter == null) return;
-        for (Tv f : found) if (f.host.equals(t.host)) return;
-        found.add(t);
-        boolean known = findSaved(t) != null;
-        foundAdapter.add(t.name + "\n" + t.host + (known ? "  ·  ya agregada" : ""));
+        int at = 0;
+        while (at < found.size() && !found.get(at).host.equals(t.host)) at++;
+        if (at == found.size()) found.add(t);
+        else if (found.get(at).id.isEmpty()) found.set(at, t); // ahora con nombre
+        else return;
+        foundAdapter.clear();
+        for (Tv f : found) {
+            foundAdapter.add(f.name + "\n" + f.host + (findSaved(f) != null ? "  ·  ya agregada" : ""));
+        }
     }
 
     private Tv findSaved(Tv t) {
