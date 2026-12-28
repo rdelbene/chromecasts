@@ -63,7 +63,9 @@ def remote(c):
             if r.remote_key_inject.key_code == 84: m = M(); m.remote_voice_begin.session_id = 5; send(c, m)
             if r.remote_key_inject.key_code == 3 and k == 1: out('CUT'); c.close(); return
         elif f == 'remote_voice_payload': out('AUDIO', r.remote_voice_payload.session_id, len(r.remote_voice_payload.samples))
-        else: out(f, str(getattr(r, f)).replace('\n', ' '))
+        else:
+            if f == 'remote_voice_end': m = M(); m.remote_voice_end.session_id = 5; send(c, m)
+            out(f, str(getattr(r, f)).replace('\n', ' '))
 def serve(port, trust, fn):
     s = socket.create_server(('127.0.0.1', port)); 
     def one(c):

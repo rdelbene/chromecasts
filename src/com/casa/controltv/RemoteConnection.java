@@ -25,6 +25,7 @@ final class RemoteConnection {
         void onState(RemoteConnection c, State s);
         void onVolume(RemoteConnection c, int level, int max, boolean muted);
         void onVoiceBegin(RemoteConnection c, int session);
+        void onVoiceEnd(RemoteConnection c);
     }
 
     // ping, teclas, texto, voz, encendido, volumen, abrir apps
@@ -145,9 +146,11 @@ final class RemoteConnection {
                 }
             } catch (SocketTimeoutException e) {
                 // no contesta: se reintenta abajo
+                Diag.add("sin respuesta de " + host);
             } catch (Exception e) {
                 // Si no conoce el certificado, corta sin mandar nada (y no siempre con un error TLS).
                 if (reached) authFailures++;
+                if (!closed) Diag.add("corte: " + e.getClass().getSimpleName() + " " + e.getMessage());
             }
             ready = false;
             closeSocket();
@@ -170,12 +173,15 @@ final class RemoteConnection {
     }
 
     private void notifyState(State s) {
-        if (!closed) listener.onState(this, s);
+        if (closed) return;
+        Diag.add("estado " + s);
+        listener.onState(this, s);
     }
 
     private void handle(Pb.Reader m) throws IOException {
         if (m.has(1)) { // configuración
             active = FEATURES & m.msg(1).num(1);
+            Diag.add("funciones del Chromecast " + m.msg(1).num(1) + ", en uso " + active);
             Pb info = new Pb().num(3, 1).str(4, "1").str(5, "atvremote").str(6, "1.0.0");
             writeNow(new Pb().msg(1, new Pb().num(1, active).msg(2, info)));
         } else if (m.has(2)) {
@@ -196,7 +202,13 @@ final class RemoteConnection {
             if (!imeFromApp) imeCounter = m.msg(21).num(1);
             if (!fieldFromApp) fieldCounter = m.msg(21).num(2);
         } else if (m.has(30)) {
+            Diag.add("voz: sesión " + m.msg(30).num(1));
             if (!closed) listener.onVoiceBegin(this, m.msg(30).num(1));
+        } else if (m.has(32)) {
+            Diag.add("voz: el Chromecast dejó de escuchar");
+            if (!closed) listener.onVoiceEnd(this);
+        } else if (m.has(3)) {
+            Diag.add("el Chromecast rechazó un mensaje");
         } else if (m.has(40)) { // listo para recibir teclas
             if (!ready) {
                 ready = true;
@@ -205,15 +217,18 @@ final class RemoteConnection {
             }
         } else if (m.has(50)) {
             Pb.Reader v = m.msg(50);
+            Diag.add("volumen " + v.num(7) + "/" + v.num(6) + (v.num(8) != 0 ? " silenciado" : ""));
             if (!closed) listener.onVolume(this, v.num(7), v.num(6), v.num(8) != 0);
         }
     }
 
     void key(int code, int direction) {
+        Diag.add("tecla " + code + (direction == SHORT ? "" : " larga " + direction));
         submit(new Pb().msg(10, new Pb().num(1, code).num(2, direction)));
     }
 
     void openApp(String link) {
+        Diag.add("abrir " + link);
         submit(new Pb().msg(90, new Pb().str(1, link)));
     }
 

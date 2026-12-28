@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.GradientDrawable;
@@ -115,7 +116,7 @@ public final class MainActivity extends Activity
         root.addView(keyboard, lp);
 
         TextView version = new TextView(this);
-        version.setText("Versión " + installed().versionName + " · Buscar actualización");
+        version.setText("Versión " + installed().versionName + " · Actualizar");
         version.setTextSize(13);
         version.setTextColor(MUTED);
         version.setGravity(Gravity.CENTER);
@@ -125,7 +126,21 @@ public final class MainActivity extends Activity
                 checkUpdate(true);
             }
         });
-        root.addView(version, new LinearLayout.LayoutParams(-1, -2));
+        TextView report = new TextView(this);
+        report.setText("Enviar diagnóstico");
+        report.setTextSize(13);
+        report.setTextColor(MUTED);
+        report.setGravity(Gravity.CENTER);
+        report.setMinHeight(dp(44));
+        report.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                sendReport();
+            }
+        });
+        LinearLayout footer = new LinearLayout(this);
+        footer.addView(version, new LinearLayout.LayoutParams(0, -2, 1));
+        footer.addView(report, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(root);
         buildTabs();
@@ -270,6 +285,19 @@ public final class MainActivity extends Activity
         }
         return "La tele (" + t.host + ") no contesta. Si está prendida, puede que el router separe las dos bandas"
                 + " o que le haya cambiado la IP.";
+    }
+
+    private void sendReport() {
+        Tv t = store.current();
+        String text = "Control TV " + installed().versionName
+                + "\nTeléfono: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE
+                + "\nWiFi: " + lan.wifiIp() + ", VPN: " + (lan.vpn() ? "sí" : "no")
+                + "\nTele: " + (t == null ? "ninguna" : t.host) + ", estado " + state
+                + "\nMicrófono: " + (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED ? "permitido" : "sin permiso")
+                + "\n\n" + Diag.dump();
+        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, text), "Enviar diagnóstico"));
     }
 
     private void onStatusTapped() {
@@ -431,10 +459,20 @@ public final class MainActivity extends Activity
         });
     }
 
+    /** El Chromecast ya entendió el final de la frase. */
+    @Override public void onVoiceEnd(final RemoteConnection c) {
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (c == conn && voice != null) voice.finish();
+            }
+        });
+    }
+
     @Override public void onVoiceDone(final Voice v, final String error) {
         main.post(new Runnable() {
             @Override public void run() {
                 if (v != voice) return;
+                if (error != null) Diag.add("voz: " + error);
                 voice = null;
                 showState();
                 if (error != null && visible) toast(error);

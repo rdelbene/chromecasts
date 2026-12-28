@@ -13,7 +13,8 @@ final class Voice extends Thread {
         void onVoiceDone(Voice v, String error);
     }
 
-    private static final int RATE = 8000, CHUNK = 8 * 1024;
+    // Se graba a 16 kHz, que anda en todos los teléfonos, y se manda a 8 kHz, que es lo que pide el Chromecast.
+    private static final int RATE = 16000, CHUNK = 8 * 1024;
     private static final long WAIT_MS = 2500, MAX_MS = 10000;
 
     private final RemoteConnection conn;
@@ -56,7 +57,8 @@ final class Voice extends Thread {
     private String stream(AudioRecord rec) {
         long t0 = System.nanoTime();
         ByteArrayOutputStream pending = new ByteArrayOutputStream();
-        byte[] buf = new byte[1024];
+        short[] buf = new short[1024];
+        int peak = 0, sent = 0;
         boolean open = false;
         int id = 0;
         while (true) {
@@ -65,8 +67,14 @@ final class Voice extends Thread {
             if (!ending) {
                 int n = rec.read(buf, 0, buf.length);
                 if (n <= 0) return "No pude usar el micrófono";
-                pending.write(buf, 0, n);
+                for (int i = 0; i + 1 < n; i += 2) {
+                    int v = (buf[i] + buf[i + 1]) / 2;
+                    peak = Math.max(peak, Math.abs(v));
+                    pending.write(v);
+                    pending.write(v >> 8);
+                }
             }
+            if (session != null && session < 0) return "El Chromecast no pudo empezar a escuchar";
             if (!open && session != null) {
                 id = session;
                 open = true;
@@ -89,10 +97,12 @@ final class Voice extends Thread {
                     byte[] part = new byte[n];
                     System.arraycopy(all, off, part, 0, n);
                     conn.voiceAudio(id, part, n);
+                    sent += n;
                 }
             }
             if (ending) {
                 conn.voiceEnd(id);
+                Diag.add("voz: " + sent + " bytes enviados, nivel máximo " + peak + " de 32767");
                 return null;
             }
         }

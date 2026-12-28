@@ -1,8 +1,8 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3",
-  "novedades": "Arreglados los botones de YouTube y Netflix.",
-  "apk": "ControlTV-1.3.apk",
+  "versionCode": 5,
+  "versionName": "1.4",
+  "novedades": "Mejoras en el micrófono y nuevo botón Enviar diagnóstico para encontrar fallas.",
+  "apk": "ControlTV-1.4.apk",
   "size": 124121,
-  "sha256": "fbdc6f51f9849ca7c4bc2a421492ea1a11fb6d5fef875a50684c124dd87c0e7c"
+  "sha256": "1b756e3009e923f28181e5dc0d32a684df66c65be00da179ca8a79ef24850bad"
 }
