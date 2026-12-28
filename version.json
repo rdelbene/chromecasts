@@ -1,8 +1,8 @@
 {
-  "versionCode": 3,
-  "versionName": "1.2",
-  "novedades": "Mejor búsqueda de la tele aunque estén en bandas distintas (2.4 y 5 GHz), mejor convivencia con VPN, y ahora te dice por qué no conecta.",
-  "apk": "ControlTV-1.2.apk",
+  "versionCode": 4,
+  "versionName": "1.3",
+  "novedades": "Arreglados los botones de YouTube y Netflix.",
+  "apk": "ControlTV-1.3.apk",
   "size": 124121,
-  "sha256": "d3564bac3c2b043fd5b64ef85784c2806704c67cc34cb430d20e6e9585efe824"
+  "sha256": "fbdc6f51f9849ca7c4bc2a421492ea1a11fb6d5fef875a50684c124dd87c0e7c"
 }

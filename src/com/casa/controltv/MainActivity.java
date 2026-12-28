@@ -367,8 +367,8 @@ public final class MainActivity extends Activity
 
     @Override public void onTap(int key) {
         if (conn == null) return;
-        if (key == RemoteRenderer.YOUTUBE) conn.openApp("com.google.android.youtube.tv");
-        else if (key == RemoteRenderer.NETFLIX) conn.openApp("com.netflix.ninja");
+        if (key == RemoteRenderer.YOUTUBE) conn.openApp("vnd.youtube://");
+        else if (key == RemoteRenderer.NETFLIX) conn.openApp("netflix://");
         else send(code(key), RemoteConnection.SHORT);
     }
 

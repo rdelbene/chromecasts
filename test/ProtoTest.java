@@ -28,7 +28,7 @@ public class ProtoTest {
             c = new RemoteConnection(id, "127.0.0.1", 16466, l); c.start(); c.key(19, 3); // antes de conectar
             want(tv, "FEATURES 623"); want(ev, "vol 42/100 false"); want(ev, "READY"); want(tv, "KEY 19 3");
             c.key(23, 1); c.key(23, 2); want(tv, "KEY 23 1"); want(tv, "KEY 23 2");
-            c.openApp("com.netflix.ninja"); want(tv, "remote_app_link");
+            c.openApp("netflix://"); want(tv, "remote_app_link_launch_request app_link: \"netflix://\"");
             c.text("año ñandú"); want(tv, "remote_ime_batch_edit ime_counter: 7 field_counter: 9");
             c.key(84, 3); want(ev, "voice 5"); c.voiceBegin(5); want(tv, "remote_voice_begin"); c.voiceAudio(5, new byte[100], 100); want(tv, "AUDIO 5 8192"); c.voiceEnd(5); want(tv, "remote_voice_end");
             c.key(3, 3); want(tv, "CUT"); want(ev, "READY"); c.key(20, 3); want(tv, "KEY 20 3"); System.out.println("ok  reconecta solo"); c.close();

@@ -213,8 +213,8 @@ final class RemoteConnection {
         submit(new Pb().msg(10, new Pb().num(1, code).num(2, direction)));
     }
 
-    void openApp(String packageName) {
-        submit(new Pb().msg(90, new Pb().str(1, "market://launch?id=" + packageName)));
+    void openApp(String link) {
+        submit(new Pb().msg(90, new Pb().str(1, link)));
     }
 
     void text(String s) {
