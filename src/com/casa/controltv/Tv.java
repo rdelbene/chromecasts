@@ -16,6 +16,8 @@ final class Tv {
     String id = "";
     String name = "";
     String host = "";
+    boolean bluetooth; // manejarla por Bluetooth en vez de WiFi
+    String btAddress = ""; // vacío hasta vincularla por Bluetooth
 
     Tv(String id, String name, String host) {
         this.id = id;
@@ -34,7 +36,10 @@ final class Tv {
                 JSONArray a = new JSONArray(prefs.getString("tvs", "[]"));
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject o = a.getJSONObject(i);
-                    tvs.add(new Tv(o.getString("id"), o.getString("name"), o.getString("host")));
+                    Tv t = new Tv(o.getString("id"), o.getString("name"), o.getString("host"));
+                    t.bluetooth = o.optBoolean("bluetooth");
+                    t.btAddress = o.optString("btAddress", "");
+                    tvs.add(t);
                 }
             } catch (JSONException e) {
                 tvs.clear();
@@ -50,7 +55,8 @@ final class Tv {
             JSONArray a = new JSONArray();
             try {
                 for (Tv t : tvs) {
-                    a.put(new JSONObject().put("id", t.id).put("name", t.name).put("host", t.host));
+                    a.put(new JSONObject().put("id", t.id).put("name", t.name).put("host", t.host)
+                            .put("bluetooth", t.bluetooth).put("btAddress", t.btAddress));
                 }
             } catch (JSONException e) {
                 throw new IllegalStateException(e);

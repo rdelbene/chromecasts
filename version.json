@@ -1,8 +1,8 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6",
-  "novedades": "Se quitaron micrófono, Netflix y escribir en la tele.",
-  "apk": "ControlTV-1.6.apk",
-  "size": 120025,
-  "sha256": "829241d642e33b4a613f56b2e5290d2b1d784cff30dd829b1fc832188356bb30"
+  "versionCode": 8,
+  "versionName": "1.7",
+  "novedades": "Nuevo: modo Bluetooth, para usar el control con VPN o sin WiFi. Tocá Pasar a Bluetooth en cada tele.",
+  "apk": "ControlTV-1.7.apk",
+  "size": 128217,
+  "sha256": "a92c0cb16ef4cde03b70ffa138bfe0e151520bd6bce907c48b932d2347060417"
 }

@@ -2,6 +2,8 @@ package com.casa.controltv;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -12,6 +14,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
@@ -29,12 +32,17 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity
-        implements RemoteView.Listener, RemoteConnection.Listener, Discovery.Listener {
+        implements RemoteView.Listener, RemoteConnection.Listener, Discovery.Listener, BtRemote.Listener {
 
+    private static final int ASK_BT = 1, ENABLE_BT = 2, VISIBLE_BT = 3;
+    // Permisos de Android 12 en adelante
+    private static final String BT_CONNECT = "android.permission.BLUETOOTH_CONNECT";
+    private static final String BT_ADVERTISE = "android.permission.BLUETOOTH_ADVERTISE";
     private static final int INK = 0xFFEDEFF2, MUTED = 0xFF9AA5B4, CHIP = 0xFF232A34;
     private static final int GREEN = 0xFF63D297, RED = 0xFFF0776C;
 
@@ -54,8 +62,21 @@ public final class MainActivity extends Activity
     private RemoteConnection.State state = RemoteConnection.State.OFFLINE;
     private ArrayAdapter<String> foundAdapter; // lista del diálogo "agregar", si está abierto
     private Pairing pairing;
+    private TextView mode;
+    private BtRemote bt;
+    private String btProblem; // por qué no se puede usar Bluetooth, o null
+    private boolean btAsked; // ya se pidió permiso o prenderlo; no insistir hasta que la persona toque
+    private boolean keepBt; // se abrieron los ajustes de Bluetooth: no cortar al salir de pantalla
+    private boolean btVisible; // esperando que elijan este teléfono en la tele
     private boolean updating; // buscando, preguntando o descargando una versión nueva
     private long nextCheck; // reloj monotónico, en ms
+
+    private final Runnable leaveBluetooth = new Runnable() {
+        @Override public void run() {
+            keepBt = false;
+            if (!visible) disconnect();
+        }
+    };
 
     // ---------- pantalla ----------
 
@@ -91,6 +112,17 @@ public final class MainActivity extends Activity
 
         remote = new RemoteView(this, this);
         root.addView(remote, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        mode = chip("", false);
+        mode.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                switchMode();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = dp(12);
+        root.addView(mode, lp);
 
         TextView version = new TextView(this);
         version.setText("Versión " + installed().versionName + " · Actualizar");
@@ -131,20 +163,36 @@ public final class MainActivity extends Activity
             discovery.start();
             lan.startScan(this);
         }
-        if (store.current() != null) connect();
+        if (keepBt && bt != null) showState();
+        else if (store.current() != null) connect();
         else if (pairing == null) showAdd();
         checkUpdate(false);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        keepBt = false;
+        main.removeCallbacks(leaveBluetooth);
+        if (bt != null) bt.setCovered(false);
+    }
+
+    @Override protected void onPause() {
+        if (bt != null) bt.setCovered(true);
+        super.onPause();
+    }
+
     @Override protected void onStop() {
         visible = false;
-        disconnect();
+        if (keepBt) main.postDelayed(leaveBluetooth, 180000);
+        else disconnect();
         discovery.stop();
         lan.stopScan();
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        disconnect();
+        main.removeCallbacks(leaveBluetooth);
         closePairing();
         work.shutdown();
         super.onDestroy();
@@ -206,22 +254,41 @@ public final class MainActivity extends Activity
     }
 
     private void select(int index) {
-        if (index == store.selected && conn != null && state != RemoteConnection.State.NEEDS_PAIRING) {
+        if (index == store.selected && bt != null && btProblem == null) return;
+        if (index == store.selected && conn != null && bt == null && state != RemoteConnection.State.NEEDS_PAIRING) {
             conn.retryNow();
             return;
         }
         store.selected = index;
         store.save();
         buildTabs();
+        btAsked = false;
         connect();
     }
 
     private void showState() {
+        boolean blue = store.current() != null && store.current().bluetooth;
+        mode.setVisibility(store.current() == null || (Build.VERSION.SDK_INT < 28 && !blue) ? View.GONE : View.VISIBLE);
+        mode.setText(blue ? "Pasar a WiFi" : "Pasar a Bluetooth");
+        remote.renderer.youtube = !blue;
         int color;
         String text;
         if (store.current() == null) {
             color = MUTED;
             text = "Agregá tu primera tele";
+        } else if (blue) {
+            color = state == RemoteConnection.State.READY ? GREEN
+                    : state == RemoteConnection.State.CONNECTING ? RemoteRenderer.ACCENT : RED;
+            if (btProblem != null) text = btProblem;
+            else if (state == RemoteConnection.State.READY) text = "Conectado por Bluetooth";
+            else if (state == RemoteConnection.State.CONNECTING) text = "Conectando por Bluetooth…";
+            else if (state == RemoteConnection.State.OFFLINE) {
+                text = "El Chromecast no contesta por Bluetooth. Fijate que esté prendido, o tocá acá para vincularlo de nuevo.";
+            } else if (btVisible) {
+                color = RemoteRenderer.ACCENT;
+                text = "En la tele: Configuración → Controles remotos y accesorios → Vincular control o accesorio. Elegí \""
+                        + phoneName() + "\". ¿No aparece? Tocá acá.";
+            } else text = "Falta vincular por Bluetooth. Tocá acá.";
         } else {
             switch (state) {
                 case READY:
@@ -266,6 +333,8 @@ public final class MainActivity extends Activity
                 + "\nTeléfono: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE
                 + "\nWiFi: " + lan.wifiIp() + ", VPN: " + (lan.vpn() ? "sí" : "no")
                 + "\nTele: " + (t == null ? "ninguna" : t.host) + ", estado " + state
+                + "\nModo: " + (t != null && t.bluetooth ? "Bluetooth" + (t.btAddress.isEmpty() ? ", sin vincular" : "")
+                        + (btProblem == null ? "" : ", " + btProblem) : "WiFi")
                 + "\n\n" + Diag.dump();
         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, text), "Enviar diagnóstico"));
@@ -274,7 +343,13 @@ public final class MainActivity extends Activity
     private void onStatusTapped() {
         Tv t = store.current();
         if (t == null) showAdd();
-        else if (state == RemoteConnection.State.NEEDS_PAIRING) startPairing(t);
+        else if (t.bluetooth) {
+            if (btProblem != null) {
+                btAsked = false;
+                connect();
+            } else if (btVisible) showBtPick(t);
+            else if (state != RemoteConnection.State.READY) showBtSetup(t);
+        } else if (state == RemoteConnection.State.NEEDS_PAIRING) startPairing(t);
         else if (conn != null) conn.retryNow();
     }
 
@@ -290,6 +365,11 @@ public final class MainActivity extends Activity
         state = t == null ? RemoteConnection.State.OFFLINE : RemoteConnection.State.CONNECTING;
         showState();
         if (t == null || !visible) return;
+        if (t.bluetooth) {
+            openBluetooth(t);
+            // Hasta que quede vinculada, el WiFi sigue andando para poder moverse por los menús de la tele.
+            if (!t.btAddress.isEmpty()) return;
+        }
         work.execute(new Runnable() {
             @Override public void run() {
                 final Identity id;
@@ -300,7 +380,8 @@ public final class MainActivity extends Activity
                 }
                 main.post(new Runnable() {
                     @Override public void run() {
-                        if (!visible || conn != null || store.current() != t) return;
+                        if (!visible || conn != null || store.current() != t
+                                || (t.bluetooth && !t.btAddress.isEmpty())) return;
                         conn = new RemoteConnection(id, t.host, RemoteConnection.PORT, MainActivity.this);
                         conn.start();
                     }
@@ -312,12 +393,15 @@ public final class MainActivity extends Activity
     private void disconnect() {
         if (conn != null) conn.close();
         conn = null;
+        closeBluetooth();
+        btProblem = null;
+        btVisible = false;
     }
 
     @Override public void onState(final RemoteConnection c, final RemoteConnection.State s) {
         main.post(new Runnable() {
             @Override public void run() {
-                if (c != conn) return;
+                if (c != conn || store.current().bluetooth) return;
                 // Entre reintentos no parpadea: sigue diciendo que no lo encuentra hasta que conecte.
                 if (s == RemoteConnection.State.CONNECTING && state == RemoteConnection.State.OFFLINE) return;
                 state = s;
@@ -345,13 +429,13 @@ public final class MainActivity extends Activity
     }
 
     private void send(int keyCode, int direction) {
-        if (conn != null) conn.key(keyCode, direction);
+        if (bt != null && bt.ready()) bt.key(keyCode, direction);
+        else if (conn != null) conn.key(keyCode, direction);
     }
 
     @Override public void onTap(int key) {
-        if (conn == null) return;
-        if (key == RemoteRenderer.YOUTUBE) conn.openApp("vnd.youtube://");
-        else send(code(key), RemoteConnection.SHORT);
+        if (key != RemoteRenderer.YOUTUBE) send(code(key), RemoteConnection.SHORT);
+        else if (conn != null) conn.openApp("vnd.youtube://");
     }
 
     @Override public void onHoldStart(int key) {
@@ -360,6 +444,176 @@ public final class MainActivity extends Activity
 
     @Override public void onHoldEnd(int key) {
         send(code(key), RemoteConnection.END_LONG);
+    }
+
+    // ---------- bluetooth ----------
+
+    private void switchMode() {
+        Tv t = store.current();
+        if (t == null) return;
+        t.bluetooth = !t.bluetooth;
+        store.save();
+        btAsked = false;
+        connect();
+        if (t.bluetooth && t.btAddress.isEmpty() && bt != null) showBtSetup(t);
+    }
+
+    private boolean btAllowed() {
+        return Build.VERSION.SDK_INT < 31
+                || (checkSelfPermission(BT_CONNECT) == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(BT_ADVERTISE) == PackageManager.PERMISSION_GRANTED);
+    }
+
+    private String phoneName() {
+        try {
+            String n = BluetoothAdapter.getDefaultAdapter().getName();
+            return n == null ? Build.MODEL : n;
+        } catch (RuntimeException e) {
+            return Build.MODEL;
+        }
+    }
+
+    private void openBluetooth(Tv t) {
+        BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+        boolean ask = !btAsked;
+        btAsked = true;
+        if (a == null || Build.VERSION.SDK_INT < 28) {
+            btProblem = "Este teléfono no puede hacer de control Bluetooth. Usá el WiFi.";
+        } else if (!btAllowed()) {
+            btProblem = "Falta el permiso \"Dispositivos cercanos\". Tocá acá, o dalo en los ajustes del teléfono.";
+            if (ask) requestPermissions(new String[]{BT_CONNECT, BT_ADVERTISE}, ASK_BT);
+        } else if (!a.isEnabled()) {
+            btProblem = "El Bluetooth del teléfono está apagado. Tocá acá para prenderlo.";
+            if (ask) startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), ENABLE_BT);
+        } else {
+            bt = new BtRemote(this, t.btAddress, this);
+            try {
+                startService(new Intent(this, BtService.class));
+            } catch (RuntimeException e) {
+                Diag.add("bluetooth: sin servicio"); // anda igual mientras nada tape la app
+            }
+            bt.start();
+            return;
+        }
+        state = RemoteConnection.State.OFFLINE;
+        showState();
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code == ASK_BT && r.length > 0) reopenBluetooth();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request == ENABLE_BT && result == RESULT_OK) {
+            reopenBluetooth();
+        } else if (request == VISIBLE_BT) {
+            btVisible = result != RESULT_CANCELED && bt != null;
+            showState();
+        }
+    }
+
+    private void closeBluetooth() {
+        if (bt == null) return;
+        bt.close();
+        bt = null;
+        stopService(new Intent(this, BtService.class));
+    }
+
+    private void reopenBluetooth() {
+        Tv t = store.current();
+        if (t == null || !t.bluetooth || !visible) return;
+        connect();
+        if (bt != null && t.btAddress.isEmpty()) showBtSetup(t);
+    }
+
+    @Override public void onBtState(BtRemote b, RemoteConnection.State s) {
+        // bt todavía no está asignado cuando avisa el estado inicial, desde start()
+        Tv t = store.current();
+        if ((bt != null && b != bt) || t == null) return;
+        state = s;
+        if (s == RemoteConnection.State.READY) {
+            btVisible = false;
+            if (!t.btAddress.equals(b.target())) {
+                t.btAddress = b.target();
+                store.save();
+            }
+            if (conn != null) conn.close();
+            conn = null;
+        }
+        showState();
+    }
+
+    @Override public void onBtNewHost(BtRemote b, String address, String name) {
+        if (b != bt) return;
+        for (Tv o : store.tvs) if (o != store.current() && o.btAddress.equals(address)) return; // es la otra tele
+        toast("Vinculada con " + name);
+        b.setTarget(address, false);
+    }
+
+    @Override public void onBtUnavailable(BtRemote b) {
+        if (bt != null && b != bt) return;
+        closeBluetooth();
+        btVisible = false;
+        btProblem = "No pude activar el control Bluetooth. Puede que el teléfono no lo permita, o que otra app lo esté usando."
+                + " Tocá acá para reintentar.";
+        state = RemoteConnection.State.OFFLINE;
+        showState();
+    }
+
+    private void showBtSetup(final Tv t) {
+        dialog("Vincular por Bluetooth")
+                .setMessage("1. Tocá \"Hacer visible\" y aceptá.\n\n"
+                        + "2. En la tele andá a Configuración → Controles remotos y accesorios → Vincular control o accesorio.\n\n"
+                        + "3. Elegí \"" + phoneName() + "\" y aceptá el código en la tele y en el teléfono.\n\n"
+                        + "Hacelo con esta pantalla abierta.")
+                .setPositiveButton("Hacer visible", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface x, int i) {
+                        startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                                .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 180), VISIBLE_BT);
+                    }
+                })
+                .setNeutralButton("Otra forma", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface x, int i) {
+                        showBtPick(t);
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    /** Si la tele no ve el teléfono: vincular desde este lado o elegir un aparato ya vinculado. */
+    private void showBtPick(Tv t) {
+        if (bt == null) return;
+        final List<String> addresses = new ArrayList<String>();
+        final List<String> names = new ArrayList<String>();
+        String announced = t.id.toUpperCase(Locale.ROOT); // el Chromecast anuncia por WiFi su dirección Bluetooth
+        if (BluetoothAdapter.checkBluetoothAddress(announced)) {
+            addresses.add(announced);
+            names.add("Vincular desde el teléfono con este Chromecast");
+        }
+        try {
+            for (BluetoothDevice d : BluetoothAdapter.getDefaultAdapter().getBondedDevices()) {
+                if (d.getAddress().equals(announced)) continue;
+                addresses.add(d.getAddress());
+                names.add(d.getName() + " (ya vinculado al teléfono)");
+            }
+        } catch (SecurityException e) {
+            return;
+        }
+        dialog(names.isEmpty() ? "Primero vinculá la tele desde los ajustes de Bluetooth" : "¿Cuál es la tele?")
+                .setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface x, int i) {
+                        if (bt != null) bt.setTarget(addresses.get(i), true);
+                    }
+                })
+                .setNeutralButton("Ajustes de Bluetooth", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface x, int i) {
+                        keepBt = true;
+                        startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     // ---------- actualizaciones ----------

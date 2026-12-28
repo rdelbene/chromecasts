@@ -5,9 +5,11 @@
 set -e
 cd "$(dirname "$0")"
 JAR=${ANDROID_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar}
-rm -rf build && mkdir -p build/gen build/classes
+rm -rf build && mkdir -p build/gen build/classes build/stubs
 aapt package -f -m -J build/gen -M AndroidManifest.xml -S res -I "$JAR" -F build/base.apk
-javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -bootclasspath "$JAR" -d build/classes $(find src build/gen -name '*.java')
+# stubs: clases de Android 9 que faltan en android-23; solo para compilar
+javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -bootclasspath "$JAR" -d build/stubs $(find stubs -name '*.java')
+javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -bootclasspath "$JAR" -cp build/stubs -d build/classes $(find src build/gen -name '*.java')
 dalvik-exchange --dex --output=build/classes.dex build/classes
 (cd build && aapt add base.apk classes.dex >/dev/null)
 zipalign -f 4 build/base.apk build/aligned.apk

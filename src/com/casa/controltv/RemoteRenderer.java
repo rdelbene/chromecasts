@@ -28,6 +28,7 @@ final class RemoteRenderer {
 
     int pressed = NONE;
     int led = Color.GRAY;
+    boolean youtube = true; // por Bluetooth no se pueden abrir apps
 
     RemoteRenderer() {
         line.setStyle(Paint.Style.STROKE);
@@ -56,7 +57,7 @@ final class RemoteRenderer {
         if (near(x, y, COL1, ROW1, KEY_R)) return BACK;
         if (near(x, y, COL2, ROW1, KEY_R)) return HOME;
         if (near(x, y, COL1, ROW2, KEY_R)) return POWER;
-        if (near(x, y, COL2, ROW2, KEY_R)) return YOUTUBE;
+        if (youtube && near(x, y, COL2, ROW2, KEY_R)) return YOUTUBE;
         return NONE;
     }
 
@@ -87,8 +88,10 @@ final class RemoteRenderer {
         c.drawArc(new RectF(COL1 - 23, ROW2 - 20, COL1 + 23, ROW2 + 26), -50, 280, false, line);
         line(c, COL1, ROW2 - 28, COL1, ROW2 - 2);
 
-        key(c, YOUTUBE, COL2, ROW2, KEY_R);
-        label(c, "YouTube", COL2, ROW2, 25);
+        if (youtube) {
+            key(c, YOUTUBE, COL2, ROW2, KEY_R);
+            label(c, "YouTube", COL2, ROW2, 25);
+        }
 
         fill.setColor(led);
         c.drawRoundRect(new RectF(PAD_X - 15, LED_Y - 5, PAD_X + 15, LED_Y + 5), 5, 5, fill);
