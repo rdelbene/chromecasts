@@ -1,6 +1,5 @@
 package com.casa.controltv;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
@@ -34,12 +33,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity
-        implements RemoteView.Listener, RemoteConnection.Listener, Discovery.Listener, Voice.Listener {
+        implements RemoteView.Listener, RemoteConnection.Listener, Discovery.Listener {
 
-    private static final int ASK_MIC = 1;
     private static final int INK = 0xFFEDEFF2, MUTED = 0xFF9AA5B4, CHIP = 0xFF232A34;
     private static final int GREEN = 0xFF63D297, RED = 0xFFF0776C;
-    private static final long TAP_MS = 400;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newCachedThreadPool();
@@ -55,9 +52,6 @@ public final class MainActivity extends Activity
     private boolean visible;
     private RemoteConnection conn;
     private RemoteConnection.State state = RemoteConnection.State.OFFLINE;
-    private Voice voice;
-    private long micDownAt;
-    private boolean micWasOn;
     private ArrayAdapter<String> foundAdapter; // lista del diálogo "agregar", si está abierto
     private Pairing pairing;
     private boolean updating; // buscando, preguntando o descargando una versión nueva
@@ -97,17 +91,6 @@ public final class MainActivity extends Activity
 
         remote = new RemoteView(this, this);
         root.addView(remote, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        TextView keyboard = chip("Escribir en la tele", false);
-        keyboard.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                showKeyboard();
-            }
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.gravity = Gravity.CENTER_HORIZONTAL;
-        lp.topMargin = dp(12);
-        root.addView(keyboard, lp);
 
         TextView version = new TextView(this);
         version.setText("Versión " + installed().versionName + " · Actualizar");
@@ -155,7 +138,6 @@ public final class MainActivity extends Activity
 
     @Override protected void onStop() {
         visible = false;
-        if (voice != null) voice.finish();
         disconnect();
         discovery.stop();
         lan.stopScan();
@@ -259,11 +241,9 @@ public final class MainActivity extends Activity
                     text = offlineReason(store.current());
             }
         }
-        if (voice != null) text = "Escuchando…";
         status.setText(text);
-        status.setTextColor(voice != null ? RemoteRenderer.ACCENT : color);
+        status.setTextColor(color);
         remote.renderer.led = color;
-        remote.renderer.listening = voice != null;
         remote.invalidate();
     }
 
@@ -286,8 +266,6 @@ public final class MainActivity extends Activity
                 + "\nTeléfono: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE
                 + "\nWiFi: " + lan.wifiIp() + ", VPN: " + (lan.vpn() ? "sí" : "no")
                 + "\nTele: " + (t == null ? "ninguna" : t.host) + ", estado " + state
-                + "\nMicrófono: " + (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                        == PackageManager.PERMISSION_GRANTED ? "permitido" : "sin permiso")
                 + "\n\n" + Diag.dump();
         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, text), "Enviar diagnóstico"));
@@ -332,7 +310,6 @@ public final class MainActivity extends Activity
     }
 
     private void disconnect() {
-        if (voice != null) voice.finish();
         if (conn != null) conn.close();
         conn = null;
     }
@@ -374,7 +351,6 @@ public final class MainActivity extends Activity
     @Override public void onTap(int key) {
         if (conn == null) return;
         if (key == RemoteRenderer.YOUTUBE) conn.openApp("vnd.youtube://");
-        else if (key == RemoteRenderer.NETFLIX) conn.openApp("netflix://");
         else send(code(key), RemoteConnection.SHORT);
     }
 
@@ -384,71 +360,6 @@ public final class MainActivity extends Activity
 
     @Override public void onHoldEnd(int key) {
         send(code(key), RemoteConnection.END_LONG);
-    }
-
-    // ---------- voz: mantener apretado, o tocar para empezar y tocar para terminar ----------
-
-    @Override public void onMicDown() {
-        micDownAt = System.nanoTime();
-        micWasOn = voice != null;
-        if (micWasOn) {
-            voice.finish();
-            return;
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, ASK_MIC);
-            return;
-        }
-        if (conn == null || state != RemoteConnection.State.READY) return;
-        if (!conn.supportsVoice()) {
-            send(KeyEvent.KEYCODE_SEARCH, RemoteConnection.SHORT);
-            return;
-        }
-        voice = new Voice(conn, this);
-        voice.start();
-        send(KeyEvent.KEYCODE_SEARCH, RemoteConnection.SHORT);
-        showState();
-    }
-
-    @Override public void onMicUp() {
-        boolean tap = (System.nanoTime() - micDownAt) / 1000000 < TAP_MS;
-        if (voice != null && !micWasOn && !tap) voice.finish();
-    }
-
-    @Override public void onVoiceBegin(final RemoteConnection c, final int session) {
-        main.post(new Runnable() {
-            @Override public void run() {
-                if (c == conn && voice != null) voice.begin(session);
-            }
-        });
-    }
-
-    /** El Chromecast ya entendió el final de la frase. */
-    @Override public void onVoiceEnd(final RemoteConnection c) {
-        main.post(new Runnable() {
-            @Override public void run() {
-                if (c == conn && voice != null) voice.finish();
-            }
-        });
-    }
-
-    @Override public void onVoiceDone(final Voice v, final String error) {
-        main.post(new Runnable() {
-            @Override public void run() {
-                if (v != voice) return;
-                if (error != null) Diag.add("voz: " + error);
-                voice = null;
-                showState();
-                if (error != null && visible) toast(error);
-            }
-        });
-    }
-
-    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
-        if (code != ASK_MIC || r.length == 0) return;
-        toast(r[0] == PackageManager.PERMISSION_GRANTED
-                ? "Listo. Mantené apretado el micrófono y hablá."
-                : "Sin permiso de micrófono no puedo mandar la voz.");
     }
 
     // ---------- actualizaciones ----------
@@ -802,35 +713,5 @@ public final class MainActivity extends Activity
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
-    }
-
-    private void showKeyboard() {
-        if (store.current() == null) {
-            showAdd();
-            return;
-        }
-        final EditText text = input("Lo que quieras buscar", InputType.TYPE_CLASS_TEXT);
-        final AlertDialog d = dialog("Escribir en la tele")
-                .setMessage("Primero elegí en la tele el campo donde va el texto.")
-                .setView(padded(text))
-                .setPositiveButton("Enviar", null)
-                .setNeutralButton("Borrar letra", null)
-                .setNegativeButton("Cerrar", null)
-                .create();
-        showWithKeyboard(d, text);
-        // Se asignan después de mostrar para que el diálogo quede abierto al tocarlos.
-        d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                String s = text.getText().toString();
-                if (s.isEmpty() || conn == null) return;
-                conn.text(s);
-                text.setText("");
-            }
-        });
-        d.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                send(KeyEvent.KEYCODE_DEL, RemoteConnection.SHORT);
-            }
-        });
     }
 }

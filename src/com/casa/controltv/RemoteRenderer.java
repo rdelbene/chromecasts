@@ -7,19 +7,19 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 
-/** Dibuja el control y dice qué tecla hay en cada punto. Medidas en unidades propias (390 x 850). */
+/** Dibuja el control y dice qué tecla hay en cada punto. Medidas en unidades propias (390 x 700). */
 final class RemoteRenderer {
-    static final int NONE = 0, UP = 1, DOWN = 2, LEFT = 3, RIGHT = 4, OK = 5, BACK = 6, MIC = 7, HOME = 8,
-            POWER = 9, YOUTUBE = 10, NETFLIX = 11;
+    static final int NONE = 0, UP = 1, DOWN = 2, LEFT = 3, RIGHT = 4, OK = 5, BACK = 6, HOME = 7,
+            POWER = 8, YOUTUBE = 9;
 
     static final int BACKGROUND = 0xFF12161C;
     static final int ACCENT = 0xFFF2B45A;
     private static final int BODY = 0xFF232A34, KEY = 0xFF36404E, PRESSED = 0xFF5A6A80, INK = 0xFFEDEFF2;
 
-    private static final float W = 390, H = 850, X0 = 10; // X0: borde izquierdo del cuerpo
+    private static final float W = 390, H = 700, X0 = 10; // X0: borde izquierdo del cuerpo
     private static final float PAD_X = X0 + 185, PAD_Y = 172, PAD_R = 156, OK_R = 62;
     private static final float COL1 = X0 + 91, COL2 = X0 + 279, KEY_R = 64;
-    private static final float ROW1 = 418, ROW2 = 568, ROW3 = 718, LED_Y = 814;
+    private static final float ROW1 = 418, ROW2 = 568, LED_Y = 664;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -27,7 +27,6 @@ final class RemoteRenderer {
     private float scale = 1, dx, dy;
 
     int pressed = NONE;
-    boolean listening;
     int led = Color.GRAY;
 
     RemoteRenderer() {
@@ -55,11 +54,9 @@ final class RemoteRenderer {
             return ry < 0 ? UP : DOWN;
         }
         if (near(x, y, COL1, ROW1, KEY_R)) return BACK;
-        if (near(x, y, COL2, ROW1, KEY_R)) return MIC;
-        if (near(x, y, COL1, ROW2, KEY_R)) return HOME;
-        if (near(x, y, COL2, ROW2, KEY_R)) return POWER;
-        if (near(x, y, COL1, ROW3, KEY_R)) return YOUTUBE;
-        if (near(x, y, COL2, ROW3, KEY_R)) return NETFLIX;
+        if (near(x, y, COL2, ROW1, KEY_R)) return HOME;
+        if (near(x, y, COL1, ROW2, KEY_R)) return POWER;
+        if (near(x, y, COL2, ROW2, KEY_R)) return YOUTUBE;
         return NONE;
     }
 
@@ -81,21 +78,17 @@ final class RemoteRenderer {
         line(c, COL1 + 22, ROW1, COL1 - 22, ROW1);
         poly(c, COL1 - 4, ROW1 - 18, COL1 - 22, ROW1, COL1 - 4, ROW1 + 18);
 
-        drawMic(c);
+        key(c, HOME, COL2, ROW1, KEY_R);
+        poly(c, COL2 - 24, ROW1 - 2, COL2, ROW1 - 24, COL2 + 24, ROW1 - 2);
+        poly(c, COL2 - 16, ROW1 - 6, COL2 - 16, ROW1 + 21, COL2 + 16, ROW1 + 21, COL2 + 16, ROW1 - 6);
 
-        key(c, HOME, COL1, ROW2, KEY_R);
-        poly(c, COL1 - 24, ROW2 - 2, COL1, ROW2 - 24, COL1 + 24, ROW2 - 2);
-        poly(c, COL1 - 16, ROW2 - 6, COL1 - 16, ROW2 + 21, COL1 + 16, ROW2 + 21, COL1 + 16, ROW2 - 6);
-
-        key(c, POWER, COL2, ROW2, KEY_R);
+        key(c, POWER, COL1, ROW2, KEY_R);
         line.setColor(INK);
-        c.drawArc(new RectF(COL2 - 23, ROW2 - 20, COL2 + 23, ROW2 + 26), -50, 280, false, line);
-        line(c, COL2, ROW2 - 28, COL2, ROW2 - 2);
+        c.drawArc(new RectF(COL1 - 23, ROW2 - 20, COL1 + 23, ROW2 + 26), -50, 280, false, line);
+        line(c, COL1, ROW2 - 28, COL1, ROW2 - 2);
 
-        key(c, YOUTUBE, COL1, ROW3, KEY_R);
-        label(c, "YouTube", COL1, ROW3, 25);
-        key(c, NETFLIX, COL2, ROW3, KEY_R);
-        label(c, "Netflix", COL2, ROW3, 25);
+        key(c, YOUTUBE, COL2, ROW2, KEY_R);
+        label(c, "YouTube", COL2, ROW2, 25);
 
         fill.setColor(led);
         c.drawRoundRect(new RectF(PAD_X - 15, LED_Y - 5, PAD_X + 15, LED_Y + 5), 5, 5, fill);
@@ -120,22 +113,6 @@ final class RemoteRenderer {
         fill.setColor(pressed == OK ? PRESSED : KEY);
         c.drawCircle(PAD_X, PAD_Y, OK_R, fill);
         label(c, "OK", PAD_X, PAD_Y, 34);
-    }
-
-    private void drawMic(Canvas c) {
-        boolean on = listening || pressed == MIC;
-        fill.setColor(on ? 0xFFFFD795 : ACCENT);
-        c.drawCircle(COL2, ROW1, KEY_R, fill);
-        int ink = 0xFF2A1F0C;
-        fill.setColor(ink);
-        c.drawRoundRect(new RectF(COL2 - 10, ROW1 - 30, COL2 + 10, ROW1 + 8), 10, 10, fill);
-        line.setColor(ink);
-        c.drawArc(new RectF(COL2 - 20, ROW1 - 23, COL2 + 20, ROW1 + 17), 0, 180, false, line);
-        c.drawLine(COL2, ROW1 + 17, COL2, ROW1 + 28, line);
-        if (listening) {
-            line.setColor(ACCENT);
-            c.drawCircle(COL2, ROW1, KEY_R + 9, line);
-        }
     }
 
     private void key(Canvas c, int id, float x, float y, float r) {

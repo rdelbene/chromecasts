@@ -17,20 +17,16 @@ public class ProtoTest {
         try {
             want(tv, "UP");
             RemoteConnection.Listener l = new RemoteConnection.Listener() {
-                public void onState(RemoteConnection c, RemoteConnection.State s) { ev.add("" + s); }
-                public void onVoiceBegin(RemoteConnection c, int s) { ev.add("voice " + s); }
-                public void onVoiceEnd(RemoteConnection c) { ev.add("voiceEnd"); } };
+                public void onState(RemoteConnection c, RemoteConnection.State s) { ev.add("" + s); } };
             RemoteConnection c = new RemoteConnection(id, "127.0.0.1", 16466, l); c.start(); want(ev, "NEEDS_PAIRING"); c.close();
             Pairing pr = new Pairing(id, "127.0.0.1", 16467, "Test ñ"); String code = want(tv, "CODE").substring(5);
             String bad = (code.charAt(0) == '0' ? "1" : "0") + code.substring(1);
             try { pr.finish(bad); throw new AssertionError(); } catch (Pairing.BadCode e) { System.out.println("ok  codigo malo rechazado"); }
             pr.finish(code.toLowerCase()); want(tv, "PAIRED"); pr.close(); new File(dir, "paired").createNewFile();
             c = new RemoteConnection(id, "127.0.0.1", 16466, l); c.start(); c.key(19, 3); // antes de conectar
-            want(tv, "FEATURES 623"); want(ev, "READY"); want(tv, "KEY 19 3");
+            want(tv, "FEATURES 547"); want(ev, "READY"); want(tv, "KEY 19 3");
             c.key(23, 1); c.key(23, 2); want(tv, "KEY 23 1"); want(tv, "KEY 23 2");
-            c.openApp("netflix://"); want(tv, "remote_app_link_launch_request app_link: \"netflix://\"");
-            c.text("año ñandú"); want(tv, "remote_ime_batch_edit ime_counter: 7 field_counter: 9");
-            c.key(84, 3); want(ev, "voice 5"); c.voiceBegin(5); want(tv, "remote_voice_begin"); c.voiceAudio(5, new byte[100], 100); want(tv, "AUDIO 5 8192"); c.voiceEnd(5); want(tv, "remote_voice_end"); want(ev, "voiceEnd");
+            c.openApp("vnd.youtube://"); want(tv, "remote_app_link_launch_request app_link: \"vnd.youtube://\"");
             c.key(3, 3); want(tv, "CUT"); want(ev, "READY"); c.key(20, 3); want(tv, "KEY 20 3"); System.out.println("ok  reconecta solo"); c.close();
             c = new RemoteConnection(id, "127.0.0.1", 16999, l); c.start(); want(ev, "OFFLINE"); c.close(); System.out.println("TODO OK");
         } finally { p.destroy(); }

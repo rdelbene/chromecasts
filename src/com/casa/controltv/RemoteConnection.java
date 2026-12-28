@@ -23,15 +23,12 @@ final class RemoteConnection {
     /** Se llama desde hilos internos. */
     interface Listener {
         void onState(RemoteConnection c, State s);
-        void onVoiceBegin(RemoteConnection c, int session);
-        void onVoiceEnd(RemoteConnection c);
     }
 
-    // ping, teclas, texto, voz, encendido, volumen, abrir apps
-    private static final int FEATURES = 1 | 2 | 4 | 8 | 32 | 64 | 512;
+    // ping, teclas, encendido, abrir apps
+    private static final int FEATURES = 1 | 2 | 32 | 512;
     private static final int READ_TIMEOUT_MS = 16000; // el Chromecast manda un ping cada 5 s
     private static final int QUEUE_TTL_MS = 5000;
-    private static final int VOICE_CHUNK = 8 * 1024;
 
     private static final class Queued {
         final byte[] data;
@@ -54,8 +51,6 @@ final class RemoteConnection {
     private volatile boolean ready;
     private volatile Socket raw;
     private volatile SSLSocket ssl;
-    private volatile int imeCounter, fieldCounter;
-    private boolean imeFromApp, fieldFromApp;
     private int active;
 
     RemoteConnection(Identity id, String host, int port, Listener listener) {
@@ -131,7 +126,6 @@ final class RemoteConnection {
                 SSLSocket t = (SSLSocket) id.socketFactory().createSocket(s, host, port, true);
                 t.startHandshake();
                 ssl = t;
-                imeFromApp = fieldFromApp = false;
                 active = FEATURES;
                 InputStream in = t.getInputStream();
                 while (!closed) {
@@ -187,36 +181,14 @@ final class RemoteConnection {
             writeNow(new Pb().msg(2, new Pb().num(1, active)));
         } else if (m.has(8)) { // ping
             writeNow(new Pb().msg(9, new Pb().num(1, m.msg(8).num(1))));
-        } else if (m.has(20)) { // app en pantalla y campo de texto con foco
-            imeCounter = m.msg(20).msg(1).num(1);
-            fieldCounter = m.msg(20).msg(2).num(1);
-            imeFromApp = imeCounter != 0;
-            fieldFromApp = fieldCounter != 0;
-        } else if (m.has(22)) {
-            if (m.msg(22).has(2)) {
-                fieldCounter = m.msg(22).msg(2).num(1);
-                fieldFromApp = true;
-            }
-        } else if (m.has(21)) {
-            if (!imeFromApp) imeCounter = m.msg(21).num(1);
-            if (!fieldFromApp) fieldCounter = m.msg(21).num(2);
-        } else if (m.has(30)) {
-            Diag.add("voz: sesión " + m.msg(30).num(1));
-            if (!closed) listener.onVoiceBegin(this, m.msg(30).num(1));
-        } else if (m.has(32)) {
-            Diag.add("voz: el Chromecast dejó de escuchar");
-            if (!closed) listener.onVoiceEnd(this);
-        } else if (m.has(3)) {
-            Diag.add("el Chromecast rechazó un mensaje");
         } else if (m.has(40)) { // listo para recibir teclas
             if (!ready) {
                 ready = true;
                 notifyState(State.READY);
                 submit(null);
             }
-        } else if (m.has(50)) {
-            Pb.Reader v = m.msg(50);
-            Diag.add("volumen " + v.num(7) + "/" + v.num(6) + (v.num(8) != 0 ? " silenciado" : ""));
+        } else if (m.has(3)) {
+            Diag.add("el Chromecast rechazó un mensaje");
         }
     }
 
@@ -228,31 +200,6 @@ final class RemoteConnection {
     void openApp(String link) {
         Diag.add("abrir " + link);
         submit(new Pb().msg(90, new Pb().str(1, link)));
-    }
-
-    void text(String s) {
-        Pb obj = new Pb().num(1, s.length()).num(2, s.length()).str(3, s);
-        Pb edit = new Pb().num(1, 1).msg(2, obj);
-        submit(new Pb().msg(21, new Pb().num(1, imeCounter).num(2, fieldCounter).msg(3, edit)));
-    }
-
-    boolean supportsVoice() {
-        return ready && (active & 8) != 0;
-    }
-
-    void voiceBegin(int session) {
-        submit(new Pb().msg(30, new Pb().num(1, session)));
-    }
-
-    /** PCM 16 bits, mono, 8 kHz. Los bloques cortos se completan con silencio. */
-    void voiceAudio(int session, byte[] pcm, int length) {
-        byte[] block = new byte[Math.max(length, VOICE_CHUNK)];
-        System.arraycopy(pcm, 0, block, 0, length);
-        submit(new Pb().msg(31, new Pb().num(1, session).bytes(2, block)));
-    }
-
-    void voiceEnd(int session) {
-        submit(new Pb().msg(32, new Pb().num(1, session)));
     }
 
     /** Encola un mensaje; lo tocado mientras se conecta sale apenas hay conexión. */

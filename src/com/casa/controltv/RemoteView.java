@@ -12,8 +12,6 @@ final class RemoteView extends View {
         void onTap(int key);
         void onHoldStart(int key);
         void onHoldEnd(int key);
-        void onMicDown();
-        void onMicUp();
     }
 
     private static final int HOLD_MS = 450, REPEAT_MS = 110;
@@ -71,8 +69,7 @@ final class RemoteView extends View {
                 if (k == RemoteRenderer.NONE) return false;
                 renderer.pressed = k;
                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                if (k == RemoteRenderer.MIC) listener.onMicDown();
-                else if (repeats(k)) listener.onTap(k); // sale al tocar, sin esperar a que levantes el dedo
+                if (repeats(k)) listener.onTap(k); // sale al tocar, sin esperar a que levantes el dedo
                 if (repeats(k) || holds(k)) postDelayed(holdOrRepeat, HOLD_MS);
                 invalidate();
                 return true;
@@ -92,8 +89,7 @@ final class RemoteView extends View {
         int k = renderer.pressed;
         renderer.pressed = RemoteRenderer.NONE;
         if (k == RemoteRenderer.NONE) return;
-        if (k == RemoteRenderer.MIC) listener.onMicUp();
-        else if (holding) listener.onHoldEnd(k);
+        if (holding) listener.onHoldEnd(k);
         else if (tap && !repeats(k)) listener.onTap(k);
         holding = false;
         invalidate();
